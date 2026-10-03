@@ -13,6 +13,7 @@ private extension SettingsPane {
 
 enum SettingsSheet: String, CaseIterable {
     case style = "customize-style"
+    case fineTune = "fine-tune"
     case animations
     case shortcuts = "shortcuts-when-active"
     case additional = "additional-controls"
@@ -20,6 +21,7 @@ enum SettingsSheet: String, CaseIterable {
     var definition: (title: String, terms: [String], build: () -> SheetWindow) {
         switch self {
         case .style: (NSLocalizedString("Customize more…", comment: ""), CustomizeStyleSheet.searchableStrings, { CustomizeStyleSheet() })
+        case .fineTune: (FineTuneSheet.title + "…", FineTuneSheet.searchableStrings, { FineTuneSheet() })
         case .animations: (AnimationsSheet.title + "…", AnimationsSheet.searchableStrings, { AnimationsSheet() })
         case .shortcuts: (ShortcutsWhenActiveSheet.title + "…", ShortcutsWhenActiveSheet.searchableStrings, { ShortcutsWhenActiveSheet() })
         case .additional: (AdditionalControlsSheet.title + "…", AdditionalControlsSheet.searchableStrings, { AdditionalControlsSheet() })

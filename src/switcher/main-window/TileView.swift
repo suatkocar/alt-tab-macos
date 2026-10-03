@@ -19,6 +19,16 @@ class TileView: FlippedView {
     private var help: String?
     var hasRenderedContents: Bool { binding?.rendered == true }
     var window_: Window? { binding?.window }
+    private lazy var card = makeCard()
+    private struct CardStyle: Equatable {
+        let hidden: Bool
+        let opacity: CGFloat
+        let radius: CGFloat
+        let innerRadius: CGFloat
+        let border: NSColor
+        let halo: NSColor
+    }
+    private var cardStyle: CardStyle?
     private(set) lazy var thumbnail = LightImageLayer()
     private(set) lazy var appIcon = LightImageLayer()
     private(set) lazy var appIconHighlight = noAnimation { CALayer() }
@@ -63,6 +73,15 @@ class TileView: FlippedView {
     // periphery:ignore - private AppKit override
     @objc func _layoutSubtreeWithOldSize(_ oldSize: NSSize) {}
 
+    // With AppKit's layout pass stopped here, the card's glass builds its layers only when laid out inside a
+    // window. Measured: laid out before the tile joined the window, it drew nothing on every later summon.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil, controlsInstalled else { return }
+        card.needsLayout = true
+        card.layoutSubtreeIfNeeded()
+    }
+
     override func isAccessibilityElement() -> Bool { binding != nil }
 
     override func becomeFirstResponder() -> Bool {
@@ -102,7 +121,15 @@ class TileView: FlippedView {
             return CGRect(x: 0, y: 0,
                           width: frame.width, height: appIcon.frame.height + Appearance.layout.edgeInsetsSize * 2)
         }
-        return CGRect(origin: .zero, size: frame.size)
+        // The tile is as tall as its row. Around the whole tile, a shorter card would have empty space under it.
+        return card.frame.insetBy(dx: -CardGeometry.ringMargin, dy: -CardGeometry.ringMargin)
+    }
+
+    // Concentric with the card.
+    var highlightCornerRadius: CGFloat {
+        guard Appearance.layout.style != .appIcons else { return Appearance.layout.cellCornerRadius }
+        let radius = CGFloat(Preferences.cardCornerRadius)
+        return radius > 0 ? radius + CardGeometry.ringMargin : 0
     }
 
     func bind(_ element: Window, at index: Int, frame tileFrame: CGRect, thumbnailSize: CGSize, iconPlaceholder: Bool) {
@@ -211,6 +238,10 @@ class TileView: FlippedView {
 
     // Keep these views alive across theme changes while NSToolTipManager may hold their timers.
     private func setupSharedSubviews(_ layer: CALayer) {
+        addSubview(card)
+        TileView.disableImplicitLayerAnimations(on: card)
+        // Changing the subviews can re-stack the card's layer above the app icon and thumbnail layers.
+        card.layer?.zPosition = -1
         thumbnail.masksToBounds = false
         appIconHighlight.isHidden = true
         layer.addSublayer(appIconHighlight)
@@ -248,6 +279,35 @@ class TileView: FlippedView {
         let alignment: NSTextAlignment = style == .appIcons ? .center : .natural
         if label.alignment != alignment { label.alignment = alignment }
         label.isHidden = style == .appIcons
+        applyCardStyle()
+    }
+
+    private func applyCardStyle() {
+        let radius = CGFloat(Preferences.cardCornerRadius)
+        let padding = CardGeometry.padding(Preferences.cardPadding, edgeInsets: Appearance.layout.edgeInsetsSize)
+        let style = CardStyle(hidden: Appearance.layout.style == .appIcons || Preferences.cardOpacity == 0,
+            opacity: CGFloat(Preferences.cardOpacity) / 100, radius: radius,
+            innerRadius: CardGeometry.innerRadius(cardRadius: radius, padding: padding),
+            border: Appearance.cardBorderColor, halo: Appearance.textHaloColor)
+        guard style != cardStyle else { return }
+        cardStyle = style
+        card.isHidden = style.hidden
+        styleCard(card, opacity: style.opacity, cornerRadius: style.radius)
+        // Clipping hides the thumbnail's shadow, which the card makes unnecessary.
+        thumbnail.cornerRadius = style.innerRadius
+        thumbnail.masksToBounds = style.innerRadius > 0
+        // Without a card behind it the title needs the halo that status icons always have.
+        label.shadow = style.hidden ? TileView.makeTextHaloShadow() : nil
+        statusIcons?.shadow = TileView.makeTextHaloShadow()
+        windowlessAppIndicator?.shadow = TileView.makeTextHaloShadow()
+    }
+
+    // The card hugs the title row and the thumbnail, so a shorter thumbnail makes a shorter card.
+    private func updateCardFrame(_ rowHeight: CGFloat) {
+        let edgeInsets = Appearance.layout.edgeInsetsSize
+        let contentBottom = thumbnail.isHidden ? edgeInsets + rowHeight : thumbnail.frame.maxY
+        layoutCard(card, CardGeometry.frame(tileWidth: frame.width, edgeInsets: edgeInsets,
+            contentBottom: contentBottom, padding: Preferences.cardPadding))
     }
 
     private func updateAppIconsLabelFrame() {
@@ -279,7 +339,10 @@ class TileView: FlippedView {
         let space = StatusIconsView.Space(show: showSpaceNumber(element), all: element.isOnAllSpaces, first: element.spaceIndexes.first)
         let status = StatusIconsView.State(space: space, hidden: showStatus && element.isHidden,
             fullscreen: showStatus && element.isFullscreen, minimized: showStatus && element.isMinimized)
-        if status.count > 0 && statusIcons == nil { statusIcons = install(StatusIconsView(), above: label) }
+        if status.count > 0 && statusIcons == nil {
+            statusIcons = install(StatusIconsView(), above: label)
+            statusIcons?.shadow = TileView.makeTextHaloShadow()
+        }
         statusIcons?.setHiddenIfNeeded(Appearance.layout.style == .appIcons)
         statusIcons?.update(status)
         if !thumbnail.isHidden {
@@ -377,6 +440,7 @@ class TileView: FlippedView {
                 thumbnail.moveIfNeeded(x: edgeInsets, y: edgeInsets + hHeight + TileGeometry.intraCellPadding)
                 thumbnail.centerInSuperlayer(x: true)
             }
+            updateCardFrame(hHeight)
         }
         updateWindowlessAppIndicatorPosition()
     }
@@ -402,6 +466,7 @@ class TileView: FlippedView {
         } else {
             let below: NSView = statusIcons ?? label
             indicator = install(WindowlessAppIndicator(tooltip: TileView.noOpenWindowToolTip), above: below)
+            indicator.shadow = TileView.makeTextHaloShadow()
             windowlessAppIndicator = indicator
         }
         let style = Appearance.layout.style
@@ -452,6 +517,15 @@ class TileView: FlippedView {
         shadow.shadowColor = color
         shadow.shadowOffset = .zero
         shadow.shadowBlurRadius = 1
+        return shadow
+    }
+
+    // The panel draws no background, so text and glyphs in `fontColor` can sit on content of that same colour.
+    private static func makeTextHaloShadow() -> NSShadow {
+        let shadow = NSShadow()
+        shadow.shadowColor = Appearance.textHaloColor
+        shadow.shadowOffset = .zero
+        shadow.shadowBlurRadius = 3
         return shadow
     }
 

@@ -214,7 +214,7 @@ class AppearanceTab: NSObject {
                          makeOverrideIcon(.appearanceTheme)])
         addAfterKeysReleasedRow(table)
         addPreviewSelectedWindowRow(table)
-        table.addRow(rightViews: window.sheetButton(.style))
+        table.addRow(rightViews: [window.sheetButton(.fineTune), window.sheetButton(.style)])
         refreshAllOverrideInfoLabels()
         return table
     }

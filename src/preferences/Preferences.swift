@@ -31,6 +31,17 @@ class Preferences {
             "appearanceTheme": AppearanceThemePreference.system.indexAsString,
             "showOnScreen": ShowOnScreenPreference.active.indexAsString,
             "titleTruncation": TitleTruncationPreference.end.indexAsString,
+            "switcherBackgroundOpacity": "0",
+            "cardOpacity": "100",
+            "cardCornerRadius": "20",
+            "cardPaddingTenths": "60",
+            "titleFontSize": "16",
+            "titleFontWeight": TitleFontWeightPreference.medium.indexAsString,
+            "thumbnailIconSize": "28",
+            "thumbnailHalfRows": "6",
+            "switcherMaxWidthAuto": "true",
+            "switcherMaxWidth": "90",
+            "switcherMaxHeight": "80",
             "showTitles": ShowTitlesPreference.windowTitle.indexAsString,
             "fadeOutAnimation": "false",
             "previewFadeInAnimation": "true",
@@ -96,6 +107,19 @@ class Preferences {
     static var cursorFollowFocus: CursorFollowFocus { store.choice("cursorFollowFocus", CursorFollowFocus.allCases) }
     static var trackpadHapticFeedbackEnabled: Bool { store.bool("trackpadHapticFeedbackEnabled") }
     static var hideColoredCircles: Bool { store.bool("hideColoredCircles") }
+    // Fine-tune sheet. Sizes apply to the Thumbnails style when the active shortcut doesn't override its size.
+    static var switcherBackgroundOpacity: Int { store.int("switcherBackgroundOpacity") }
+    static var cardOpacity: Int { store.int("cardOpacity") }
+    static var cardCornerRadius: Int { store.int("cardCornerRadius") }
+    // Stored in tenths of a point. The slider steps by 0.1pt and sliders only store integers.
+    static var cardPadding: CGFloat { CGFloat(store.int("cardPaddingTenths")) / 10 }
+    static var titleFontSize: Int { store.int("titleFontSize") }
+    static var titleFontWeight: TitleFontWeightPreference { store.choice("titleFontWeight", TitleFontWeightPreference.allCases) }
+    static var thumbnailIconSize: Int { store.int("thumbnailIconSize") }
+    static var thumbnailHalfRows: Int { store.int("thumbnailHalfRows") }
+    static var switcherMaxWidthAuto: Bool { store.bool("switcherMaxWidthAuto") }
+    static var switcherMaxWidth: Int { store.int("switcherMaxWidth") }
+    static var switcherMaxHeight: Int { store.int("switcherMaxHeight") }
     static var windowDisplayDelayInMs: Int { store.displayDelayInMilliseconds }
     static var windowDisplayDelay: DispatchTimeInterval { DispatchTimeInterval.milliseconds(windowDisplayDelayInMs) }
     static var fadeOutAnimation: Bool { store.bool("fadeOutAnimation") }

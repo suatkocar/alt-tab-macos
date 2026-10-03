@@ -20,6 +20,9 @@ class TilesPanel: NSPanel, SwitcherAuxiliarySurface {
         self.init(contentRect: .zero, styleMask: .nonactivatingPanel, backing: .buffered, defer: false)
         delegate = self
         applyFloatingPanelChrome()
+        isOpaque = false
+        // set explicitly so the transparent gaps between tiles keep mouse and scroll events (see TransparentEffectView)
+        ignoresMouseEvents = false
         TilesView.initialize()
         contentView = TilesView.contentView
         // A screen-saver level panel can cover alerts. The pop-up level still places it above context menus.
@@ -30,7 +33,8 @@ class TilesPanel: NSPanel, SwitcherAuxiliarySurface {
     }
 
     func updateAppearance() {
-        hasShadow = Appearance.enablePanelShadow
+        // a partly transparent background has no clear outline to cast a shadow from; the tiles carry their own
+        hasShadow = Preferences.switcherBackgroundOpacity >= 100 && Appearance.enablePanelShadow
         appearance = NSAppearance(named: Appearance.currentTheme == .dark ? .vibrantDark : .vibrantLight)
     }
 
@@ -156,7 +160,7 @@ class TilesPanel: NSPanel, SwitcherAuxiliarySurface {
         guard !screens.isEmpty else { return }
         let selections = Set(SwitcherProfile.allCases.map { profile in
             AppearanceLayout.Selection(style: Preferences.effectiveAppearanceStyle(profile.index),
-                size: Preferences.effectiveAppearanceSize(profile.index))
+                size: Preferences.effectiveAppearanceSize(profile.index), tuning: Appearance.tuning(profile.index))
         })
         var thumbnails = CGSize.zero
         var pixels: CGFloat = 0

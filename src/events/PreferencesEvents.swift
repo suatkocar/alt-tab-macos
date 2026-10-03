@@ -7,6 +7,17 @@ class PreferencesEvents {
         "appearanceSize",
         "appearanceTheme",
         "showOnScreen",
+        "switcherBackgroundOpacity",
+        "cardOpacity",
+        "cardCornerRadius",
+        "cardPaddingTenths",
+        "titleFontSize",
+        "titleFontWeight",
+        "thumbnailIconSize",
+        "thumbnailHalfRows",
+        "switcherMaxWidthAuto",
+        "switcherMaxWidth",
+        "switcherMaxHeight",
     ]
 
     static func initialize() {
@@ -58,6 +69,9 @@ class PreferencesEvents {
             UserDefaultsEvents.applyPreference()
             GeneralTab.refreshControlsFromPreferences()
         case "crashPolicy": GeneralTab.refreshControlsFromPreferences()
+        case "appearanceSize":
+            Appearance.resetFineTuneSizing(to: Preferences.appearanceSize)
+            App.resetPreferencesDependentComponents()
         case let k where preferencesRequiringUiReset.contains(k): App.resetPreferencesDependentComponents()
         case let k where AppearanceOverride.keys.contains(k) || ShortcutFilter.groupingKeys.contains(k): App.resetPreferencesDependentComponents()
         default: break

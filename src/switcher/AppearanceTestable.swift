@@ -41,24 +41,62 @@ struct AppearanceLayout: Equatable {
             case .large: large
             }
         }
+
+        // Choosing a Size moves the Fine-tune sliders to these values.
+        var sizing: Tuning.Sizing {
+            switch self {
+            case .small: .init(halfRows: 10, iconSize: 16, fontSize: 13)
+            case .medium: .init(halfRows: 8, iconSize: 26, fontSize: 14)
+            case .large: .init(halfRows: 6, iconSize: 28, fontSize: 16)
+            }
+        }
     }
 
     static let automaticSizes: [Size] = [.large, .medium, .small]
 
+    // The Fine-tune sheet's values. Without a sizing, the Size preset decides.
+    struct Tuning: Hashable {
+        static let halfRowsRange = 2...16
+        static let screenPercentRange = 40...100
+
+        // Rows are doubled so a slider can step by half a row.
+        struct Sizing: Hashable {
+            let halfRows: Int
+            let iconSize: Int
+            let fontSize: Int
+        }
+
+        static let standard = Tuning(maxWidthPercent: nil, maxHeightPercent: 80, sizing: nil)
+        let maxWidth: CGFloat?
+        let maxHeight: CGFloat
+        let sizing: Sizing?
+
+        init(maxWidthPercent: Int?, maxHeightPercent: Int, sizing: Sizing?) {
+            maxWidth = maxWidthPercent.map(Self.screenFraction)
+            maxHeight = Self.screenFraction(maxHeightPercent)
+            self.sizing = sizing
+        }
+
+        private static func screenFraction(_ percent: Int) -> CGFloat {
+            CGFloat(min(max(percent, screenPercentRange.lowerBound), screenPercentRange.upperBound)) / 100
+        }
+    }
+
     struct Selection: Hashable {
         let style: AppearanceStylePreference
         let size: AppearanceSizePreference
+        let tuning: Tuning
 
         func iconPixels(on display: DisplayMeasurements, scale: CGFloat, modern: Bool) -> CGFloat {
             let sizes = size == .auto ? automaticSizes : [Size(size)]
             return sizes.reduce(0) { pixels, size in
-                let layout = AppearanceLayout(style: style, size: size, display: display, modern: modern)
+                let layout = AppearanceLayout(style: style, size: size, display: display, modern: modern, tuning: tuning)
                 return max(pixels, TileGeometry(layout, screen: display.size).iconPixels(at: scale))
             }
         }
     }
 
-    static let maxHeightOnScreen: CGFloat = 0.8
+    let maxHeightOnScreen: CGFloat
     let style: AppearanceStylePreference
     let resolvedSize: Size
     let windowPadding: CGFloat
@@ -73,11 +111,13 @@ struct AppearanceLayout: Equatable {
     var hideThumbnails: Bool { style != .thumbnails }
     var highlightBorderWidth: CGFloat { style == .titles ? 2 : 3 }
 
-    init(style: AppearanceStylePreference, size: Size, display: DisplayMeasurements?, modern: Bool) {
+    init(style: AppearanceStylePreference, size: Size, display: DisplayMeasurements?, modern: Bool, tuning: Tuning = .standard) {
         self.style = style
         resolvedSize = size
-        maxWidthOnScreen = Self.comfortableWidth(display?.physicalSize?.width)
-        fontHeight = size.choose(13, 14, 16)
+        maxWidthOnScreen = tuning.maxWidth ?? Self.comfortableWidth(display?.physicalSize?.width)
+        maxHeightOnScreen = tuning.maxHeight
+        let sizing = style == .thumbnails ? tuning.sizing ?? size.sizing : size.sizing
+        fontHeight = CGFloat(sizing.fontSize)
         switch style {
         case .appIcons:
             windowPadding = size == .large ? 28 : 25
@@ -100,14 +140,20 @@ struct AppearanceLayout: Equatable {
             windowCornerRadius = modern ? 43 : 23
             cellCornerRadius = modern ? 18 : 10
             edgeInsetsSize = 12
-            iconSize = size.choose(16, 26, 28)
+            iconSize = CGFloat(sizing.iconSize)
             let landscape = display.map { $0.size.width >= $0.size.height } ?? true
-            rowsCount = landscape ? size.choose(5, 4, 3) : size.choose(8, 7, 6)
-            let fraction = maxWidthOnScreen / Self.maxHeightOnScreen
+            rowsCount = Self.thumbnailRows(sizing.halfRows, landscape: landscape)
+            let fraction = maxWidthOnScreen / maxHeightOnScreen
             let panelAspect = display.map { $0.size.width / $0.size.height * fraction } ?? 1
             let (lo, hi) = Self.thumbnailWidthTargets(panelAspect, rowsCount)
             columnWidth = min(lo, 0.30)...max(hi, 0.09)
         }
+    }
+
+    // Portrait screens fit 3 more rows.
+    static func thumbnailRows(_ halfRows: Int, landscape: Bool) -> CGFloat {
+        let rows = CGFloat(min(max(halfRows, Tuning.halfRowsRange.lowerBound), Tuning.halfRowsRange.upperBound)) / 2
+        return landscape ? rows : rows + 3
     }
 
     static func comfortableWidth(_ millimeters: CGFloat?) -> CGFloat {
@@ -144,7 +190,7 @@ struct TileGeometry {
             width = min(width, readableWidth + Self.intraCellPadding * 2 + Self.appIconLabelSpacing + layout.iconSize)
         }
         panelSize = CGSize(width: max(0, width - layout.windowPadding * 2).rounded(),
-            height: max(0, screen.height * AppearanceLayout.maxHeightOnScreen - layout.windowPadding * 2).rounded())
+            height: max(0, screen.height * layout.maxHeightOnScreen - layout.windowPadding * 2).rounded())
         let gap = Self.interCellPadding
         minTileWidth = max(0, panelSize.width * layout.columnWidth.lowerBound - gap * 2)
         maxTileSize = CGSize(width: max(0, panelSize.width * layout.columnWidth.upperBound - gap * 2),
@@ -163,6 +209,27 @@ struct TileGeometry {
         let pixels = (iconSide * scale).rounded(.up)
         return pixels.isFinite && pixels > 0 ? pixels : 0
     }
+}
+
+// The card behind a tile's title row and thumbnail.
+enum CardGeometry {
+    // The selection ring is drawn this far outside the card, under it.
+    static let ringMargin: CGFloat = 3
+
+    // Stop where the selection ring would leave the tile.
+    static func maxPadding(edgeInsets: CGFloat) -> CGFloat { max(0, edgeInsets - ringMargin) }
+
+    static func padding(_ requested: CGFloat, edgeInsets: CGFloat) -> CGFloat {
+        min(max(requested, 0), maxPadding(edgeInsets: edgeInsets))
+    }
+
+    // `padding` on every side of the title row, which starts at edgeInsets, and the thumbnail, which ends at contentBottom.
+    static func frame(tileWidth: CGFloat, edgeInsets: CGFloat, contentBottom: CGFloat, padding requested: CGFloat) -> CGRect {
+        let inset = edgeInsets - padding(requested, edgeInsets: edgeInsets)
+        return CGRect(x: inset, y: inset, width: tileWidth - inset * 2, height: contentBottom + edgeInsets - inset * 2)
+    }
+
+    static func innerRadius(cardRadius: CGFloat, padding: CGFloat) -> CGFloat { max(0, cardRadius - padding) }
 }
 
 enum ThumbnailPlaceholderLayout {
