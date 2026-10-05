@@ -66,7 +66,7 @@ struct WindowFilterResolver {
         guard spacesToShow != .visible || visible,
               spacesToShow != .nonVisible || !visible,
               screensToShow != .showingAltTab || held || isOnPreferredScreen(),
-              groupTabs == .separateWindows || !s.isTabbed else { return false }
+              !s.isTabbed || exceptions.separatesTabs(app, shortcut: groupTabs) else { return false }
         guard case .underCursor(let point) = scope else { return true }
         return !s.isMinimized && !app.isHidden && visible && contains(point)
     }

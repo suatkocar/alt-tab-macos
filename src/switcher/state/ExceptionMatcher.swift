@@ -59,6 +59,7 @@ final class ExceptionMatcher {
     struct Rules {
         let entries: [ExceptionEntry]
         fileprivate let hiding: [(prefix: String, rule: HideRule)]
+        private let tabs: [(prefix: String, grouping: GroupTabsPreference)]
 
         init(_ entries: [ExceptionEntry]) {
             self.entries = entries
@@ -66,13 +67,28 @@ final class ExceptionMatcher {
                 guard !entry.bundleIdentifier.isEmpty, let rule = HideRule(entry) else { return nil }
                 return (entry.bundleIdentifier, rule)
             }
+            tabs = entries.compactMap { entry in
+                guard !entry.bundleIdentifier.isEmpty, let grouping = entry.groupTabs.override else { return nil }
+                return (entry.bundleIdentifier, grouping)
+            }
+        }
+
+        // The first matching exception that sets a rule wins over the shortcut's own "Group tabs".
+        func groupTabs(_ bundleIdentifier: String?, shortcut: GroupTabsPreference) -> GroupTabsPreference {
+            guard !tabs.isEmpty, let bundleIdentifier else { return shortcut }
+            return tabs.first { bundleIdentifier.hasPrefix($0.prefix) }?.grouping ?? shortcut
         }
     }
 
-    private let rules: [(prefix: String, rule: HideRule)]
+    private let snapshot: Rules
+    private var rules: [(prefix: String, rule: HideRule)] { snapshot.hiding }
     private var byBundle = [String: [HideRule]]()
 
-    init(_ snapshot: Rules) { rules = snapshot.hiding }
+    init(_ snapshot: Rules) { self.snapshot = snapshot }
+
+    func separatesTabs(_ app: ApplicationState, shortcut: GroupTabsPreference) -> Bool {
+        snapshot.groupTabs(app.bundleIdentifier, shortcut: shortcut) == .separateWindows
+    }
 
     func hidesWindow(_ window: WindowState, _ app: ApplicationState, activeAppOverride: Bool = false) -> Bool {
         guard !rules.isEmpty, let id = app.bundleIdentifier else { return false }

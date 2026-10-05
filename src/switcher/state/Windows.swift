@@ -178,7 +178,8 @@ class Windows {
             let tab = list[outgoing]
             guard let wid = tab.cgWindowId, windowsHeldVisibleForTab.contains(wid),
                   tab.spaceIds.isEmpty, tab.tabCount > 1, tab.application === list[front].application,
-                  Preferences.groupTabs(session.shortcutIndex) == .singleWindow else { return nil }
+                  Preferences.store.exceptionRules.groupTabs(tab.application.bundleIdentifier,
+                      shortcut: Preferences.groupTabs(session.shortcutIndex)) == .singleWindow else { return nil }
             return session.selectedTarget
         }
     }

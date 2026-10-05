@@ -367,6 +367,16 @@ extension ExceptionIgnorePreference: MacroPreference {
     }
 }
 
+extension ExceptionGroupTabsPreference: MacroPreference {
+    var localizedString: LocalizedString {
+        switch self {
+            case .shortcutSetting: return NSLocalizedString("Use shortcut setting", comment: "")
+            case .always: return NSLocalizedString("Always", comment: "")
+            case .never: return NSLocalizedString("Never", comment: "")
+        }
+    }
+}
+
 protocol MacroPreference {
     var localizedString: LocalizedString { get }
 }

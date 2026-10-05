@@ -14,21 +14,38 @@ enum ExceptionIgnorePreference: String, CaseIterable, Codable {
     case whenFullscreen = "2"
 }
 
+enum ExceptionGroupTabsPreference: String, CaseIterable, Codable {
+    case shortcutSetting = "0"
+    case always = "1"
+    case never = "2"
+
+    var override: GroupTabsPreference? {
+        switch self {
+        case .shortcutSetting: nil
+        case .always: .singleWindow
+        case .never: .separateWindows
+        }
+    }
+}
+
 struct ExceptionEntry: Codable, Equatable {
     var bundleIdentifier: String
     var hide: ExceptionHidePreference
     var ignore: ExceptionIgnorePreference
     var windowTitleContains: [String]?
+    var groupTabs: ExceptionGroupTabsPreference
 
-    init(bundleIdentifier: String, hide: ExceptionHidePreference, ignore: ExceptionIgnorePreference, windowTitleContains: [String]? = nil) {
+    init(bundleIdentifier: String, hide: ExceptionHidePreference, ignore: ExceptionIgnorePreference,
+         windowTitleContains: [String]? = nil, groupTabs: ExceptionGroupTabsPreference = .shortcutSetting) {
         self.bundleIdentifier = bundleIdentifier
         self.hide = hide
         self.ignore = ignore
         self.windowTitleContains = windowTitleContains
+        self.groupTabs = groupTabs
     }
 
     private enum CodingKeys: String, CodingKey {
-        case bundleIdentifier, hide, ignore, windowTitleContains, windowTitleDoesNotContain
+        case bundleIdentifier, hide, ignore, windowTitleContains, windowTitleDoesNotContain, groupTabs
     }
 
     // 11.10.2 resets the entire exceptions list if any hide value is unknown.
@@ -38,6 +55,7 @@ struct ExceptionEntry: Codable, Equatable {
         try c.encode(bundleIdentifier, forKey: .bundleIdentifier)
         try c.encode(ignore, forKey: .ignore)
         try c.encodeIfPresent(windowTitleContains, forKey: .windowTitleContains)
+        try c.encode(groupTabs, forKey: .groupTabs)
         if hide == .windowTitleDoesNotContain {
             try c.encode(ExceptionHidePreference.none, forKey: .hide)
             try c.encode(true, forKey: .windowTitleDoesNotContain)
@@ -61,6 +79,7 @@ struct ExceptionEntry: Codable, Equatable {
         } else {
             self.windowTitleContains = nil
         }
+        self.groupTabs = (try? c.decode(ExceptionGroupTabsPreference.self, forKey: .groupTabs)) ?? .shortcutSetting
     }
 }
 
